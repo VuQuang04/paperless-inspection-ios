@@ -1,0 +1,86 @@
+name: 编译 iOS 点检 APP
+
+# 公开仓库免费；私有仓库每月 2000 分钟额度（macOS 按 10x 计）。
+# 触发：手动触发，或推送代码 / 打 tag 时自动编译。
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: macos-14          # GitHub 提供的真实 macOS + Xcode 机器，合规
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 选择已安装的 Xcode
+        run: |
+          chosen=""
+          for app in $(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -Vr); do
+            if [ -d "$app/Contents/Developer" ]; then chosen="$app"; break; fi
+          done
+          if [ -z "$chosen" ]; then chosen="/Applications/Xcode.app"; fi
+          echo "使用 $chosen"
+          sudo xcode-select -s "$chosen/Contents/Developer"
+          xcodebuild -version
+
+      - name: 列出 scheme（自检）
+        working-directory: ./ios-app
+        run: xcodebuild -list
+
+      # 第一步：模拟器版编译，不签名，验证代码能否编过
+      - name: 编译模拟器版（不签名，验证代码）
+        working-directory: ./ios-app
+        run: |
+          xcodebuild -scheme PaperlessInspection \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      # 第二步：真机归档（无签名凭据时，导出 Unsigned IPA，可供后续签名/侧载）
+      - name: 归档真机版（无签名）
+        working-directory: ./ios-app
+        run: |
+          xcodebuild -scheme PaperlessInspection \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/PaperlessInspection.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: 导出 Unsigned IPA
+        working-directory: ./ios-app
+        run: |
+          mkdir -p build/export
+          cat > build/export/ExportOptions.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>development</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>signingCertificate</key>
+            <string></string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/PaperlessInspection.xcarchive \
+            -exportPath build/export \
+            -exportOptionsPlist build/export/ExportOptions.plist \
+            CODE_SIGNING_ALLOWED=NO || echo "导出步骤可能因签名策略失败，xcarchive 仍可作为产物"
+
+      - name: 上传编译产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build
+          path: |
+            ios-app/build/PaperlessInspection.xcarchive/**
+            ios-app/build/export/*.ipa
+          if-no-files-found: warn
