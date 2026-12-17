@@ -1,0 +1,12 @@
+# 本地编译/下载产物，不进源码仓库
+build/
+build-output/
+*.ipa
+*.xcarchive
+*.zip
+.run-logs.zip
+
+# Xcode 用户状态
+xcuserdata/
+*.xcuserstate
+.DS_Store
