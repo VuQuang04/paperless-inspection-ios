@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14          # GitHub 提供的真实 macOS + Xcode 机器，合规
+    runs-on: macos-latest      # GitHub 提供的真实 macOS + Xcode 机器，合规
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -26,12 +26,12 @@ jobs:
           xcodebuild -version
 
       - name: 列出 scheme（自检）
-        working-directory: ./ios-app
+        working-directory: .
         run: xcodebuild -list
 
       # 第一步：模拟器版编译，不签名，验证代码能否编过
       - name: 编译模拟器版（不签名，验证代码）
-        working-directory: ./ios-app
+        working-directory: .
         run: |
           xcodebuild -scheme PaperlessInspection \
             -configuration Debug \
@@ -42,7 +42,7 @@ jobs:
 
       # 第二步：真机归档（无签名凭据时，导出 Unsigned IPA，可供后续签名/侧载）
       - name: 归档真机版（无签名）
-        working-directory: ./ios-app
+        working-directory: .
         run: |
           xcodebuild -scheme PaperlessInspection \
             -configuration Release \
@@ -53,7 +53,7 @@ jobs:
             archive
 
       - name: 导出 Unsigned IPA
-        working-directory: ./ios-app
+        working-directory: .
         run: |
           mkdir -p build/export
           cat > build/export/ExportOptions.plist <<'EOF'
@@ -81,6 +81,6 @@ jobs:
         with:
           name: ios-build
           path: |
-            ios-app/build/PaperlessInspection.xcarchive/**
-            ios-app/build/export/*.ipa
+            build/PaperlessInspection.xcarchive/**
+            build/export/*.ipa
           if-no-files-found: warn
