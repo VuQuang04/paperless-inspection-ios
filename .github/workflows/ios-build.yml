@@ -74,7 +74,19 @@ jobs:
             -archivePath build/PaperlessInspection.xcarchive \
             -exportPath build/export \
             -exportOptionsPlist build/export/ExportOptions.plist \
-            CODE_SIGNING_ALLOWED=NO || echo "导出步骤可能因签名策略失败，xcarchive 仍可作为产物"
+            CODE_SIGNING_ALLOWED=NO || echo "签名导出不可用，改用手动打包 unsigned IPA"
+
+          # 无 Apple 签名团队时 xcodebuild 导出会失败，这里手动把 .app 打成标准 IPA。
+          # 该 IPA 未签名，可用于 AltStore / Sideloadly / 企业签名等后续签名分发。
+          if ! ls build/export/*.ipa >/dev/null 2>&1; then
+            echo "手动打包 unsigned IPA ..."
+            STAGE=build/ipa_stage
+            rm -rf "$STAGE"
+            mkdir -p "$STAGE/Payload"
+            cp -R build/PaperlessInspection.xcarchive/Products/Applications/PaperlessInspection.app "$STAGE/Payload/"
+            (cd "$STAGE" && zip -qr ../export/PaperlessInspection-unsigned.ipa Payload)
+            ls -la build/export/
+          fi
 
       - name: 上传编译产物
         uses: actions/upload-artifact@v4
